@@ -32,6 +32,16 @@
     </div>
     <p id="page-error" role="alert" hidden></p>
     <p id="save-error" role="alert" hidden></p>
+    <section class="card market" id="market-card" data-status="loading" aria-labelledby="market-title">
+      <h2 id="market-title">오늘의 채소 시장</h2>
+      <p id="market-status" role="status">오늘의 시세를 불러오는 중입니다.</p>
+      <ul id="market-items" hidden></ul>
+      <div class="market-footer">
+        <span id="market-reset" role="timer" aria-live="off" hidden></span>
+        <a id="market-link" href="https://act.hoyoverse.com/planet/event/e20261204market-r3pqf8/?lang=ko-kr" target="_blank" rel="noopener noreferrer"><span id="market-link-label">공식 채소 시장 열기</span> <span aria-hidden="true">↗</span></a>
+        <button id="market-retry" type="button" hidden>다시 시도</button>
+      </div>
+    </section>
   </main>
 </body>
 </html>

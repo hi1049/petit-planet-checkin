@@ -12,6 +12,24 @@ const checkButton = document.getElementById("check-now");
 const pageButton = document.getElementById("open-page");
 const pageError = document.getElementById("page-error");
 const saveError = document.getElementById("save-error");
+const marketCard = document.getElementById("market-card");
+const marketTitle = document.getElementById("market-title");
+const marketLink = document.getElementById("market-link");
+const marketLinkLabel = document.getElementById("market-link-label");
+const marketMessage = document.getElementById("market-status");
+const marketItems = document.getElementById("market-items");
+const marketReset = document.getElementById("market-reset");
+const marketRetry = document.getElementById("market-retry");
+
+const marketMessages = {
+  loading: "marketLoading",
+  ok: "",
+  trends: "marketTrends",
+  login: "marketLogin",
+  role: "marketRole",
+  empty: "marketEmpty",
+  error: "marketError",
+};
 
 for (const [code, name] of Object.entries(languages)) {
   const option = new Option(name, code);
@@ -25,6 +43,105 @@ let pendingWrites = 0;
 let languageWrite = Promise.resolve();
 let state = null;
 let phase = "loading";
+let marketLanguage;
+let marketRequest = 0;
+let marketTimer;
+let marketPoll;
+const MARKET_POLL_MS = 15 * 60 * 1000;
+
+function updateMarketCountdown(resetAt) {
+  const remaining = resetAt - Date.now();
+  if (remaining <= 0) {
+    loadMarket();
+    return;
+  }
+  const seconds = Math.ceil(remaining / 1000);
+  const time = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map((part) => String(part).padStart(2, "0")).join(":");
+  marketReset.textContent = t(language, "marketRemaining", { time });
+  marketTimer = setTimeout(() => updateMarketCountdown(resetAt), remaining % 1000 || 1000);
+}
+
+function renderMarket(result) {
+  const resetAt = Number.isFinite(result?.resetAt) ? result.resetAt : null;
+  let status = Object.hasOwn(marketMessages, result?.status) ? result.status : "error";
+  if (resetAt !== null && resetAt <= Date.now()) status = "error";
+
+  marketItems.replaceChildren();
+  if (status === "ok" || status === "trends") {
+    const isTrend = status === "trends";
+    const formatter = new Intl.NumberFormat(language, isTrend
+      ? { style: "percent", signDisplay: "exceptZero", maximumFractionDigits: 2 }
+      : {});
+    for (const crop of Array.isArray(result.items) ? result.items : []) {
+      if (typeof crop?.name !== "string" || !crop.name.trim()) continue;
+      if (!isTrend && (!Number.isFinite(crop.price) || crop.price < 0)) continue;
+
+      const row = document.createElement("li");
+      row.className = "market-row";
+      const name = document.createElement("span");
+      name.className = "crop-name";
+      name.textContent = crop.name;
+      const value = document.createElement("span");
+      if (isTrend) {
+        value.className = "crop-trend";
+        value.textContent = Number.isFinite(crop.change) ? formatter.format(crop.change / 100) : "—";
+      } else {
+        value.className = "crop-price";
+        value.textContent = t(language, crop.price === 1 ? "marketCoin" : "marketCoins", { price: formatter.format(crop.price) });
+      }
+      row.append(name, value);
+      marketItems.append(row);
+    }
+    if (!marketItems.childElementCount) status = "empty";
+  }
+
+  marketCard.dataset.status = status;
+  marketTitle.textContent = t(language, "marketTitle");
+  marketLink.href = "https://act.hoyoverse.com/planet/event/e20261204market-r3pqf8/?lang=" + language;
+  marketLinkLabel.textContent = t(language, "marketLink");
+  marketItems.hidden = !marketItems.childElementCount;
+  marketMessage.hidden = status === "ok";
+  marketMessage.textContent = t(language, marketMessages[status]);
+  marketRetry.textContent = t(language, "marketRetry");
+  marketRetry.hidden = ["loading", "ok", "trends"].includes(status);
+  marketReset.hidden = true;
+  if (["ok", "trends", "empty"].includes(status) && resetAt !== null) {
+    const reset = new Date(resetAt);
+    if (Number.isFinite(reset.getTime())) {
+      const time = reset.toLocaleString(language, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+      marketReset.title = t(language, "marketReset", { time });
+      marketReset.hidden = false;
+      updateMarketCountdown(resetAt);
+      if (resetAt - Date.now() > MARKET_POLL_MS) {
+        marketPoll = setTimeout(() => loadMarket(true), MARKET_POLL_MS);
+      }
+    }
+  } else if (status === "ok" || status === "trends") {
+    // Keep an open popup current even if this response includes no reset time.
+    marketPoll = setTimeout(() => loadMarket(true), MARKET_POLL_MS);
+  }
+}
+
+async function loadMarket(keepVisible = false) {
+  const request = ++marketRequest;
+  marketLanguage = language;
+  clearTimeout(marketPoll);
+  if (!keepVisible) {
+    clearTimeout(marketTimer);
+    renderMarket({ status: "loading" });
+  }
+  let result;
+  try {
+    result = await chrome.runtime.sendMessage({ type: "getMarket", language });
+  } catch {
+    result = { status: "error" };
+  }
+  if (request === marketRequest) {
+    clearTimeout(marketTimer);
+    renderMarket(result);
+  }
+}
 
 function render() {
   const tr = (key) => t(language, key);
@@ -68,24 +185,27 @@ function render() {
 
 async function readLanguage() {
   const version = languageVersion;
+  let stored = language;
   try {
-    const stored = await getLanguage();
-    if (version === languageVersion && !pendingWrites) {
-      language = stored;
-      render();
-    }
+    stored = await getLanguage();
   } catch {
     // Keep the current selection when the local preference is unavailable.
   }
+  if (version === languageVersion && !pendingWrites) useLanguage(stored);
+}
+
+function useLanguage(next) {
+  language = next;
+  render();
+  if (marketLanguage !== language) loadMarket();
 }
 
 selector.addEventListener("change", async () => {
   const choice = resolveLanguage(selector.value);
   const version = ++languageVersion;
   pendingWrites++;
-  language = choice;
   saveError.hidden = true;
-  render();
+  useLanguage(choice);
 
   // Preserve the order of rapid selections and let the UI update immediately.
   languageWrite = languageWrite.then(async () => {
@@ -131,6 +251,7 @@ async function refresh(type) {
 }
 
 checkButton.addEventListener("click", () => refresh("checkNow"));
+marketRetry.addEventListener("click", () => loadMarket());
 pageButton.addEventListener("click", async () => {
   pageButton.disabled = true;
   pageError.hidden = true;
