@@ -28,12 +28,17 @@
 - **切换账号** — 在同一 Chrome 个人资料中切换 HoYoLAB 账号后，弹出窗口可能仍会显示上一个账号的签到结果。点击**立即检查签到**即可查询新账号的状态，若当天尚未签到，扩展程序会自动提交签到。
 - **额外验证或连接错误** — 收到需要验证的通知时，请在官方签到页面完成验证。遇到网络错误时，扩展程序通常会在 15 分钟后自动重试。
 
+## 今日菜市
+
+打开弹出窗口，即可在签到按钮下方查看当前角色的作物收购价和下次刷新倒计时。菜市正在统计价格时，会显示官方提供的涨跌幅。如果提示登录或选择角色，请在官方页面完成操作，再重新打开弹出窗口。[好星友市集](https://act.hoyoverse.com/planet/event/e20261204market-r3pqf8/?lang=zh-cn)
+
 ## 代码结构
 
 | 文件 | 用途 |
 | --- | --- |
 | [manifest.json](./manifest.json) | 定义 Manifest V3 配置、所需的最低 Chrome 版本、权限和服务工作线程。 |
 | [background.js](./background.js) | 负责定时签到、HoYoLAB API 请求、重试、通知和工具栏徽章。 |
+| [market.js](./market.js) | 从官方市集读取作物收购价和下次刷新时间。 |
 | [i18n.js](./i18n.js) · [_locales](./_locales/) | 提供弹出窗口和通知的翻译，处理语言选择，并提供 Chrome 扩展程序管理页面上显示的名称和说明。 |
 | [popup.html](./popup.html) · [popup.css](./popup.css) · [popup.js](./popup.js) | 显示最近一次签到结果，提供手动检查和打开官方页面的按钮。 |
 
@@ -47,5 +52,6 @@
 | `notifications` | 在需要登录或进一步确认时发送通知。每个签到日内，同类通知仅发送一次。 |
 | `storage` | 在当前 Chrome 个人资料中保存显示语言、最近一次签到结果和检查时间、下次检查时间、待验证状态以及发送通知的日期。 |
 | `https://sg-act-public-api.hoyolab.com/*` | 查询《星布谷地》的签到状态并提交签到。 |
+| `https://sg-act-public-api.hoyoverse.com/*` | 读取当前角色的菜市信息并显示在弹出窗口中。 |
 
 Chrome 会在发往 HoYoLAB 官方 API 的请求中附上所需的登录 Cookie。扩展程序不会直接读取或保存密码或 Cookie 值。每个人都可以安装同一份扩展程序，使用自己的账号签到。

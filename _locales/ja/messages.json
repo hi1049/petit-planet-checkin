@@ -1,4 +1,4 @@
 {
   "extensionName": { "message": "プチプラネット ログインボーナス" },
-  "extensionDescription": { "message": "HoYoLABでプチプラネットのログインボーナスを自動で受け取り、ログインが必要なときに通知します。" }
+  "extensionDescription": { "message": "プチプラネットのログインボーナスを自動で受け取り、今日の青果市の買取価格を確認できます。ログインが必要なときは通知します。" }
 }

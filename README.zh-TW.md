@@ -28,12 +28,17 @@
 - **切換帳號** — 在同一個 Chrome 設定檔中切換 HoYoLAB 帳號後，擴充功能可能仍會顯示上一個帳號的結果。按「立即檢查簽到」即可查詢新帳號的簽到狀態，若尚未簽到便會自動送出。
 - **額外驗證或連線錯誤** — 若收到需要驗證的通知，請前往官方簽到頁面完成驗證。若發生網路錯誤，擴充功能通常會在 15 分鐘後自動重試。
 
+## 今日農市
+
+開啟擴充功能視窗，即可在簽到按鈕下方查看目前角色的作物收購價，以及距離下次更新的時間。農市正在統計價格時，會顯示官方提供的漲跌幅。若系統提示登入或選擇角色，請先到官方頁面完成操作，再重新開啟擴充功能視窗。[好星友市集](https://act.hoyoverse.com/planet/event/e20261204market-r3pqf8/?lang=zh-tw)
+
 ## 程式碼結構
 
 | 檔案 | 用途 |
 | --- | --- |
 | [manifest.json](./manifest.json) | 宣告 Manifest V3 設定、所需的最低 Chrome 版本、權限與背景服務工作程式（service worker）。 |
 | [background.js](./background.js) | 處理簽到排程、HoYoLAB API 請求、重試、通知與工具列圖示上的狀態標記。 |
+| [market.js](./market.js) | 從官方市集取得作物收購價及下次更新時間。 |
 | [i18n.js](./i18n.js) · [_locales](./_locales/) | 處理擴充功能視窗與通知的翻譯及語言選擇，並提供 Chrome 擴充功能管理頁面顯示的名稱與說明。 |
 | [popup.html](./popup.html) · [popup.css](./popup.css) · [popup.js](./popup.js) | 顯示上次簽到結果，並提供手動檢查及開啟官方簽到頁面的按鈕。 |
 
@@ -47,5 +52,6 @@
 | `notifications` | 需要登入或手動確認時顯示通知。每個簽到日，同類通知最多傳送一次。 |
 | `storage` | 將顯示語言、上次檢查的結果與時間、下次檢查時間、等待驗證的狀態及通知日期儲存在目前的 Chrome 設定檔中。 |
 | `https://sg-act-public-api.hoyolab.com/*` | 查詢《星布谷地》的簽到狀態並送出簽到。 |
+| `https://sg-act-public-api.hoyoverse.com/*` | 讀取目前角色的農市資訊，顯示於擴充功能視窗。 |
 
 Chrome 會在傳送 HoYoLAB 官方 API 請求時附上所需的登入 Cookie。擴充功能不會直接讀取或儲存密碼或 Cookie 值，每個人都可以安裝同一份擴充功能檔案，使用自己的帳號簽到。

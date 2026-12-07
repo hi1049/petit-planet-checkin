@@ -1,6 +1,6 @@
 "use strict";
 
-importScripts("i18n.js");
+importScripts("i18n.js", "market.js");
 const { getLanguage, t, stateMessage } = PlanetI18n;
 const ACT_ID = "e202611201450041";
 const API = "https://sg-act-public-api.hoyolab.com/event/luna/hyg/os/";
@@ -230,6 +230,11 @@ chrome.notifications.onClicked.addListener(id => {
 });
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id) return;
+  if (message?.type === "getMarket") {
+    PlanetMarket.get(PlanetI18n.resolveLanguage(message.language))
+      .then(respond, () => respond({ status: "error" }));
+    return true;
+  }
   let task;
   switch (message?.type) {
     case "getStatus": task = getStatus(); break;

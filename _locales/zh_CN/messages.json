@@ -1,4 +1,4 @@
 {
   "extensionName": { "message": "星布谷地每日签到" },
-  "extensionDescription": { "message": "自动在 HoYoLAB 完成星布谷地每日签到，并在需要登录时发送通知。" }
+  "extensionDescription": { "message": "在 HoYoLAB 自动完成星布谷地每日签到，查看今日菜市的收购价，并在需要登录时接收提醒。" }
 }

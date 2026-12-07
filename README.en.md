@@ -28,12 +28,17 @@ The extension initially uses Chrome’s display language and falls back to Engli
 - **Switching accounts.** After you switch HoYoLAB accounts in the same Chrome profile, the popup may still show the previous account’s result. Click **Check in now** to check the current account and claim its reward if needed.
 - **Verification or connection issues.** If HoYoLAB asks for additional verification, complete it on the official page. After a network error, the extension normally retries in 15 minutes.
 
+## Today's Greenmarket
+
+Open the popup to see which crops the market is buying from your current character, how many coins each is worth, and the time until the next reset. While the market is tallying prices, the popup shows any percentage changes the market provides. If prompted, sign in or select your character on the official page, then reopen the popup. [Starmigo Market](https://act.hoyoverse.com/planet/event/e20261204market-r3pqf8/?lang=en-us)
+
 ## How the extension works
 
 | File | Purpose |
 | --- | --- |
 | [manifest.json](./manifest.json) | Declares the Manifest V3 configuration, minimum Chrome version, permissions, and background service worker. |
 | [background.js](./background.js) | Schedules checks, calls the HoYoLAB API, handles retries, and updates notifications and the toolbar badge. |
+| [market.js](./market.js) | Reads current crop prices and the reset time from the official market. |
 | [i18n.js](./i18n.js) · [_locales](./_locales/) | Provide language selection, popup and notification text, and the localized name and description shown in Chrome’s extension manager. |
 | [popup.html](./popup.html) · [popup.css](./popup.css) · [popup.js](./popup.js) | Show the last result and provide buttons to check in or open the official page. |
 
@@ -47,5 +52,6 @@ The service worker reads `is_sign` from `GET /info`. If the value is `false`, it
 | `notifications` | Alerts you when sign-in or another action is required. Each type of alert is sent at most once per event day. |
 | `storage` | Saves the display language, last result and check time, next scheduled check, pending verification state, and the dates alerts were sent in the current profile. |
 | `https://sg-act-public-api.hoyolab.com/*` | Reads check-in status and submits check-ins to the official API. |
+| `https://sg-act-public-api.hoyoverse.com/*` | Reads the current character’s Greenmarket for display in the popup. |
 
 Chrome attaches your HoYoLAB login cookies to requests to the official API. The extension does not directly read or store passwords or cookie values. Each person can use the same extension package with their own account.
