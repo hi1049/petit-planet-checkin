@@ -230,9 +230,12 @@ chrome.notifications.onClicked.addListener(id => {
 });
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id) return;
-  if (message?.type === "getMarket") {
-    PlanetMarket.get(PlanetI18n.resolveLanguage(message.language))
-      .then(respond, () => respond({ status: "error" }));
+  if (message?.type === "getMarket" || message?.type === "getMarketOffers") {
+    const language = PlanetI18n.resolveLanguage(message.language);
+    const request = message.type === "getMarket"
+      ? PlanetMarket.get(language)
+      : PlanetMarket.getOffers(language, message.itemIds, message.ownUid);
+    request.then(respond, () => respond({ status: "error" }));
     return true;
   }
   let task;

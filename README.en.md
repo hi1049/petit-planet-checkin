@@ -32,6 +32,8 @@ The extension initially uses Chrome’s display language and falls back to Engli
 
 Open the popup to see which crops the market is buying from your current character, how many coins each is worth, and the time until the next reset. While the market is tallying prices, the popup shows any percentage changes the market provides. If prompted, sign in or select your character on the official page, then reopen the popup. [Starmigo Market](https://act.hoyoverse.com/planet/event/e20261204market-r3pqf8/?lang=en-us)
 
+The **best price** for each crop is the highest offer in the current market results from another planet with a public Star Code. Click the price to copy that planet’s **Star Code**. Use the refresh button on the market card to check a fresh set of listings.
+
 ## How the extension works
 
 | File | Purpose |
@@ -52,6 +54,6 @@ The service worker reads `is_sign` from `GET /info`. If the value is `false`, it
 | `notifications` | Alerts you when sign-in or another action is required. Each type of alert is sent at most once per event day. |
 | `storage` | Saves the display language, last result and check time, next scheduled check, pending verification state, and the dates alerts were sent in the current profile. |
 | `https://sg-act-public-api.hoyolab.com/*` | Reads check-in status and submits check-ins to the official API. |
-| `https://sg-act-public-api.hoyoverse.com/*` | Reads the current character’s Greenmarket for display in the popup. |
+| `https://sg-act-public-api.hoyoverse.com/*` | Reads your character’s Greenmarket and the public listings for each crop. |
 
 Chrome attaches your HoYoLAB login cookies to requests to the official API. The extension does not directly read or store passwords or cookie values. Each person can use the same extension package with their own account.

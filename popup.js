@@ -20,6 +20,8 @@ const marketMessage = document.getElementById("market-status");
 const marketItems = document.getElementById("market-items");
 const marketReset = document.getElementById("market-reset");
 const marketRetry = document.getElementById("market-retry");
+const offerRefresh = document.getElementById("market-offer-refresh");
+const offerStatus = document.getElementById("market-offer-status");
 
 const marketMessages = {
   loading: "marketLoading",
@@ -47,6 +49,7 @@ let marketLanguage;
 let marketRequest = 0;
 let marketTimer;
 let marketPoll;
+let offerContext;
 const MARKET_POLL_MS = 15 * 60 * 1000;
 
 function updateMarketCountdown(resetAt) {
@@ -62,36 +65,127 @@ function updateMarketCountdown(resetAt) {
   marketTimer = setTimeout(() => updateMarketCountdown(resetAt), remaining % 1000 || 1000);
 }
 
+function priceText(price) {
+  return t(language, price === 1 ? "marketCoin" : "marketCoins", {
+    price: new Intl.NumberFormat(language).format(price),
+  });
+}
+
+function renderOffer(cell, offer) {
+  const available = offer?.status === "ok" && Number.isFinite(offer.price) && offer.price >= 0
+    && typeof offer.code === "string" && offer.code.trim().length > 0;
+  const tile = document.createElement(available ? "button" : "div");
+  const label = document.createElement("span");
+  label.className = "offer-label";
+  label.textContent = t(language, "offerLabel", { name: cell.name });
+  const value = document.createElement("span");
+  if (available) {
+    const price = priceText(offer.price);
+    tile.type = "button";
+    tile.className = "offer-button";
+    tile.title = t(language, "offerCopy", { name: cell.name, price });
+    tile.setAttribute("aria-label", tile.title);
+    value.className = "crop-price";
+    value.textContent = price;
+    tile.addEventListener("click", async () => {
+      let key = "offerCopied";
+      try {
+        await navigator.clipboard.writeText(offer.code);
+      } catch {
+        key = "offerCopyError";
+      }
+      if (tile.isConnected) offerStatus.textContent = t(language, key, { name: cell.name });
+    });
+  } else {
+    tile.className = "offer-placeholder";
+    value.className = "offer-state";
+    const key = { loading: "offerLoading", empty: "offerEmpty" }[offer?.status] || "offerError";
+    value.textContent = t(language, key);
+  }
+  tile.append(label, value);
+  cell.element.replaceChildren(tile);
+}
+
+async function loadOffers() {
+  const context = offerContext;
+  if (!context || offerRefresh.disabled) return;
+  offerRefresh.disabled = true;
+  offerStatus.textContent = "";
+  for (const cell of context.cells) renderOffer(cell, { status: "loading" });
+  let result;
+  try {
+    result = await chrome.runtime.sendMessage({
+      type: "getMarketOffers", language, itemIds: context.cells.map((cell) => cell.id), ownUid: context.ownUid,
+    });
+  } catch {
+    result = { status: "error" };
+  }
+  if (context !== offerContext) return;
+  const offers = new Map();
+  if (result?.status === "ok" && Array.isArray(result.items)) {
+    for (const item of result.items) {
+      if (item?.id != null) offers.set(String(item.id), item);
+    }
+  }
+  for (const cell of context.cells) renderOffer(cell, offers.get(cell.id));
+  const accessStatus = [result?.status, ...Array.from(offers.values(), (offer) => offer.status)]
+    .find((status) => status === "login" || status === "role");
+  if (accessStatus) {
+    offerStatus.textContent = t(language, marketMessages[accessStatus]);
+  }
+  offerRefresh.disabled = false;
+}
+
 function renderMarket(result) {
   const resetAt = Number.isFinite(result?.resetAt) ? result.resetAt : null;
   let status = Object.hasOwn(marketMessages, result?.status) ? result.status : "error";
   if (resetAt !== null && resetAt <= Date.now()) status = "error";
 
+  offerContext = null;
+  offerRefresh.hidden = true;
+  offerRefresh.disabled = false;
+  offerRefresh.title = t(language, "offerRefresh");
+  offerRefresh.setAttribute("aria-label", offerRefresh.title);
+  offerStatus.textContent = "";
   marketItems.replaceChildren();
   if (status === "ok" || status === "trends") {
     const isTrend = status === "trends";
-    const formatter = new Intl.NumberFormat(language, isTrend
-      ? { style: "percent", signDisplay: "exceptZero", maximumFractionDigits: 2 }
-      : {});
+    const percent = new Intl.NumberFormat(language, { style: "percent", signDisplay: "exceptZero", maximumFractionDigits: 2 });
+    const cells = [];
     for (const crop of Array.isArray(result.items) ? result.items : []) {
       if (typeof crop?.name !== "string" || !crop.name.trim()) continue;
       if (!isTrend && (!Number.isFinite(crop.price) || crop.price < 0)) continue;
 
       const row = document.createElement("li");
       row.className = "market-row";
+      const quote = document.createElement("div");
+      quote.className = "crop-quote";
       const name = document.createElement("span");
       name.className = "crop-name";
       name.textContent = crop.name;
       const value = document.createElement("span");
       if (isTrend) {
         value.className = "crop-trend";
-        value.textContent = Number.isFinite(crop.change) ? formatter.format(crop.change / 100) : "—";
+        value.textContent = Number.isFinite(crop.change) ? percent.format(crop.change / 100) : "—";
       } else {
         value.className = "crop-price";
-        value.textContent = t(language, crop.price === 1 ? "marketCoin" : "marketCoins", { price: formatter.format(crop.price) });
+        value.textContent = priceText(crop.price);
       }
-      row.append(name, value);
+      quote.append(name, value);
+      row.append(quote);
+      const id = String(crop.id ?? "");
+      if (/^[1-9]\d*$/.test(id)) {
+        const element = document.createElement("div");
+        element.className = "market-offer";
+        row.append(element);
+        cells.push({ id, name: crop.name, element });
+      }
       marketItems.append(row);
+    }
+    if (cells.length) {
+      offerContext = { cells, ownUid: result.ownUid };
+      offerRefresh.hidden = false;
+      loadOffers();
     }
     if (!marketItems.childElementCount) status = "empty";
   }
@@ -252,6 +346,7 @@ async function refresh(type) {
 
 checkButton.addEventListener("click", () => refresh("checkNow"));
 marketRetry.addEventListener("click", () => loadMarket());
+offerRefresh.addEventListener("click", loadOffers);
 pageButton.addEventListener("click", async () => {
   pageButton.disabled = true;
   pageError.hidden = true;
