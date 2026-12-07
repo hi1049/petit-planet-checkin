@@ -1,0 +1,4 @@
+{
+  "extensionName": { "message": "星布谷地每日簽到" },
+  "extensionDescription": { "message": "自動在 HoYoLAB 完成星布谷地每日簽到，並在需要登入時傳送通知。" }
+}

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>쁘띠플래닛 일일 출석체크</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="i18n.js" defer></script>
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="icons/icon128.png" alt="" width="44" height="44">
+      <p class="game" id="game">쁘띠플래닛</p>
+      <select id="language-select" aria-label="표시 언어"></select>
+      <h1 id="heading">일일 출석체크</h1>
+    </header>
+    <section class="card" aria-labelledby="status-title">
+      <div role="status" aria-live="polite" aria-atomic="true">
+        <h2 id="status-title">기록 불러오는 중</h2>
+        <p id="status-message"></p>
+      </div>
+      <dl>
+        <dt id="last-checked">마지막 확인</dt>
+        <dd><time id="checked-at">—</time></dd>
+      </dl>
+    </section>
+    <div class="actions">
+      <button id="check-now" type="button" disabled>지금 출석 확인</button>
+      <button id="open-page" type="button">공식 출석 페이지 열기</button>
+    </div>
+    <p id="page-error" role="alert" hidden></p>
+    <p id="save-error" role="alert" hidden></p>
+  </main>
+</body>
+</html>
