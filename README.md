@@ -1,5 +1,7 @@
 # 쁘띠플래닛 일일 출석체크
 
+**한국어** · [English](./README.en.md) · [日本語](./README.ja.md) · [简体中文](./README.zh-CN.md) · [繁體中文](./README.zh-TW.md)
+
 현재 크롬 프로필에 로그인된 HoYoLAB 계정으로 쁘띠플래닛 일일 출석 보상을 받는 비공식 크롬 확장 프로그램입니다. 로그인 상태에서는 자동으로 출석하고, 로그인이 풀리면 크롬 알림으로 알려 줍니다. [HoYoLAB 공식 출석 페이지](https://act.hoyolab.com/planet/mx-community/signin/index.html?lang=ko-kr#/pages/index?act_id=e202611201450041&biz=planet)
 
 ## 설치
