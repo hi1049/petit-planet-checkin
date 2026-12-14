@@ -5,6 +5,7 @@
   const endpoint = "https://api.github.com/repos/" + repository + "/releases/latest";
   const checkInterval = 6 * 60 * 60_000;
   const retryInterval = 15 * 60_000;
+  const publicationInterval = 60_000;
   let pending;
 
   // Chrome compares up to four numeric parts, padding missing parts with zero.
@@ -18,12 +19,27 @@
     return { version: match[1], parts: parts.map(Number) };
   }
 
-  async function latestTag(installed) {
+  function compareVersions(latest, current) {
+    for (let i = 0; i < 4; i++) {
+      const delta = (latest.parts[i] ?? 0) - (current.parts[i] ?? 0);
+      if (delta !== 0) return delta;
+    }
+    return 0;
+  }
+
+  function cacheLifetime(tag, current) {
+    const cached = parseVersion(tag);
+    if (!cached) return retryInterval;
+    // An unpacked build can be loaded just before its GitHub release.
+    return compareVersions(cached, current) < 0 ? publicationInterval : checkInterval;
+  }
+
+  async function latestTag(current) {
+    const installed = current.version;
     const { releaseCheck } = await chrome.storage.local.get("releaseCheck").catch(() => ({}));
     if (releaseCheck?.installed === installed && Number.isFinite(releaseCheck.checkedAt)) {
       const age = Date.now() - releaseCheck.checkedAt;
-      const ttl = releaseCheck.tag ? checkInterval : retryInterval;
-      if (age >= 0 && age < ttl) return releaseCheck.tag;
+      if (age >= 0 && age < cacheLifetime(releaseCheck.tag, current)) return releaseCheck.tag;
     }
 
     let tag = null;
@@ -53,21 +69,17 @@
   }
 
   async function compare() {
-    const installed = chrome.runtime.getManifest().version;
-    const current = parseVersion(installed);
-    const tag = await latestTag(installed);
+    const current = parseVersion(chrome.runtime.getManifest().version);
+    if (!current) return null;
+    const tag = await latestTag(current);
     const latest = parseVersion(tag);
-    if (!current || !latest) return null;
-    for (let i = 0; i < 4; i++) {
-      const delta = (latest.parts[i] ?? 0) - (current.parts[i] ?? 0);
-      if (delta !== 0) {
-        return {
-          version: latest.version, newer: delta > 0,
-          url: "https://github.com/" + repository + "/releases/tag/" + tag,
-        };
-      }
-    }
-    return null;
+    if (!latest) return null;
+    const delta = compareVersions(latest, current);
+    if (delta === 0) return null;
+    return {
+      version: latest.version, newer: delta > 0,
+      url: "https://github.com/" + repository + "/releases/" + (delta > 0 ? "tag/" + tag : "latest"),
+    };
   }
 
   function get() {

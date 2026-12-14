@@ -295,7 +295,7 @@ test("only a higher numeric GitHub version prompts an upgrade, always to this re
     const worker = startWorker({ replies: [{ ...release(tag), html_url: "https://example.com/" }] });
     const result = await worker.message("getRelease");
     assert.deepEqual({ ...result }, {
-      version, newer, url: "https://github.com/hi1049/petit-planet-checkin/releases/tag/" + tag,
+      version, newer, url: "https://github.com/hi1049/petit-planet-checkin/releases/" + (newer ? "tag/" + tag : "latest"),
     });
     const [{ url, options }] = worker.calls;
     assert.equal(url.href, "https://api.github.com/repos/hi1049/petit-planet-checkin/releases/latest");
@@ -332,6 +332,31 @@ test("release queries share a request, survive a restart and expire after six ho
   resumed.now += MINUTE;
   assert.equal((await resumed.message("getRelease")).version, "1.8");
   assert.deepEqual(resumed.requests, ["latest"]);
+});
+
+test("a cached pre-publication tag is rechecked after one minute, including across worker restarts", async () => {
+  const stored = { releaseCheck: { installed: "1.6.0", checkedAt: NOON, tag: "v1.3.0" } };
+  const worker = startWorker({ stored, now: NOON + MINUTE - 1, replies: [release("v1.6.0")] });
+  const prior = await worker.message("getRelease");
+  assert.equal(prior.newer, false);
+  assert.equal(prior.url, "https://github.com/hi1049/petit-planet-checkin/releases/latest");
+  assert.deepEqual(worker.requests, []);
+  worker.now++;
+  assert.equal(await worker.message("getRelease"), null);
+  assert.deepEqual(worker.requests, ["latest"]);
+  assert.equal(worker.storage.releaseCheck.tag, "v1.6.0");
+  const resumed = startWorker({ stored: worker.storage, now: NOON + 10 * MINUTE });
+  assert.equal(await resumed.message("getRelease"), null);
+  assert.deepEqual(resumed.requests, []);
+});
+
+test("a newer release supersedes an older cached tag without changing the installed version", async () => {
+  const stored = { releaseCheck: { installed: "1.6.0", checkedAt: NOON, tag: "v1.3.0" } };
+  const worker = startWorker({ stored, now: NOON + 14 * MINUTE, replies: [release("v1.6.1")] });
+  const result = await worker.message("getRelease");
+  assert.equal(result.newer, true);
+  assert.equal(result.version, "1.6.1");
+  assert.equal(result.url, "https://github.com/hi1049/petit-planet-checkin/releases/tag/v1.6.1");
 });
 
 test("a GitHub outage doesn't block check-in and the next popup can retry after 15 minutes", async () => {

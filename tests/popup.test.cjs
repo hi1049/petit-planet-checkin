@@ -31,7 +31,7 @@ class Element {
 }
 
 const repository = "https://github.com/hi1049/petit-planet-checkin";
-async function popup({ waitForMarket, writeText, release = null } = {}) {
+async function popup({ waitForMarket, writeText, release = null, crop = "고추" } = {}) {
   const elements = new Map();
   const get = id => {
     if (!elements.has(id)) elements.set(id, new Element());
@@ -69,7 +69,7 @@ async function popup({ waitForMarket, writeText, release = null } = {}) {
           if (msg.type === "getMarket") {
             await waitForMarket;
             return { status: "ok", ownUid: "10", resetAt: Date.now() + 3_600_000,
-              items: [{ id: "31", name: "고추", price: 15 }] };
+              items: [{ id: "31", name: crop, price: 15 }] };
           }
           const next = msg.excludedByCrop["31"].includes("111");
           return { status: "ok", items: [{ id: "31", status: "ok", price: next ? 19 : 24,
@@ -120,6 +120,30 @@ test("changing languages translates the current offer without new requests or ti
   assert.equal(codes.at(-1), "0006");
 });
 
+test("tomato and carrot translate from every market language without replacing the offer", async () => {
+  const crops = [
+    { "ko-kr": "토마토", "en-us": "Tomato", "ja-jp": "トマト", "zh-cn": "番茄", "zh-tw": "番茄" },
+    { "ko-kr": "당근", "en-us": "Carrot", "ja-jp": "ニンジン", "zh-cn": "胡萝卜", "zh-tw": "胡蘿蔔" },
+  ];
+  for (const names of crops) {
+    for (const crop of new Set(Object.values(names))) {
+      const codes = [];
+      const { get, select, find, requests } = await popup({ crop, writeText: code => codes.push(code) });
+      for (const [language, name] of Object.entries(names)) {
+        await select(language);
+        assert.equal(find("crop-name").textContent, name);
+        assert.ok(find("offer-label").textContent.startsWith(name));
+        assert.ok(find("offer-button")["aria-label"].includes(name));
+        assert.equal(find("offer-uid").textContent, "UID 111");
+        await find("offer-button").listeners.click();
+        assert.equal(codes.at(-1), "0005");
+        assert.ok(get("market-offer-status").textContent.includes(name));
+      }
+      assert.deepEqual(requests.map(r => r.type), ["getMarket", "getMarketOffers"]);
+    }
+  }
+});
+
 test("a pending market response and clipboard operation use the latest display language", async () => {
   let releaseMarket, releaseCopy;
   const { get, select, requests, find } = await popup({
@@ -158,12 +182,17 @@ test("release information is localized without refetching or delaying the market
   assert.equal(ui.requests.length, 2);
 });
 
-test("an older public release is informational, unknown or off-site results are hidden", async () => {
-  const older = { version: "1.3.0", newer: false, url: repository + "/releases/tag/v1.3.0" };
+test("a pre-publication result never labels an older version as latest in any language", async () => {
+  const older = { version: "1.3.0", newer: false, url: repository + "/releases/latest" };
   const ui = await popup({ release: older });
-  assert.equal(ui.get("update-link").hidden, false);
-  assert.match(ui.get("update-label").textContent, /1\.3\.0/);
-  assert.doesNotMatch(ui.get("update-label").textContent, /업데이트/);
+  for (const locale of ["ko-kr", "en-us", "ja-jp", "zh-cn", "zh-tw"]) {
+    await ui.select(locale);
+    assert.equal(ui.get("update-link").hidden, false);
+    assert.equal(ui.get("update-link").href, repository + "/releases/latest");
+    assert.match(ui.get("update-label").textContent, /GitHub/);
+    assert.doesNotMatch(ui.get("update-label").textContent, /1\.3\.0|업데이트/);
+  }
+  assert.equal(ui.releaseChecks, 1);
   for (const release of [null, { ...older, url: "https://example.com/releases/v1.3.0" }]) {
     const ignored = await popup({ release });
     assert.equal(ignored.get("update-link").hidden, true);

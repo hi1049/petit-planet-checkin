@@ -19,9 +19,9 @@ To update, replace the files in the folder you originally selected. Then open `c
 
 The extension targets the global **America, Asia, Europe, and TW/HK/MO** servers. Under the [official rules](https://webstatic.hoyoverse.com/admin/mi18n/hyg_global/m02091416191721/m02091416191721-en-us.json), one daily check-in per HoYoverse Account sends reward mail to all characters on that account. The Greenmarket uses the character selected on the official market page. To view another character, switch there and reopen the popup.
 
-The bottom of the popup shows your installed version next to the [GitHub repository](https://github.com/hi1049/petit-planet-checkin). When a newer stable version is available, follow the update link to its release and download the ZIP. If your installed version is ahead, the popup simply lists the latest public version.
+The bottom of the popup shows your installed version next to the [GitHub repository](https://github.com/hi1049/petit-planet-checkin). When a newer stable version is available, follow the update link to its release and download the ZIP. If the versions match, no notice appears. If your installed version is ahead, the popup links to GitHub’s latest release without showing the older version number.
 
-When you open the popup, the extension checks GitHub’s public API. Chrome caches the installed version, release tag, and check time for six hours. If the check fails, it can retry after 15 minutes. No account cookies, UIDs, or Star Codes are sent to GitHub.
+When you open the popup, the extension checks GitHub’s public API. Chrome stores the installed version, release tag, and check time. The extension reuses the result for six hours, or just one minute if the public version is older than the installed version. If the check fails, it can retry after 15 minutes. No account cookies, UIDs, or Star Codes are sent to GitHub.
 
 ## Display language
 
