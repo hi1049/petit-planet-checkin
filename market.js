@@ -102,12 +102,13 @@
     return result.status === "ok" ? marketState(result.data, requestedAt) : result;
   }
 
-  async function bestOffer(language, id, playerUid, ownPosts) {
+  async function bestOffer(language, id, playerUid, ownPosts, excluded) {
     const result = await request("market/list", language, { type: "Crop", filter_item_id: id });
     if (result.status !== "ok") return { id, status: result.status };
     if (!Array.isArray(result.data?.entries)) return { id, status: "error" };
 
     let best = null;
+    let alreadySeen = false;
     // The official page paginates this batch locally. Compare every returned row once.
     for (const entry of result.data.entries) {
       if (entry?.stale_period || positiveId(entry?.item?.item_id) !== id) continue;
@@ -119,12 +120,16 @@
       const price = readNumber(entry.item.price);
       const code = typeof entry.visit_code === "string" ? entry.visit_code.trim() : "";
       if (entry.with_visit_code === false || !code || !Number.isSafeInteger(price) || price < 0) continue;
-      if (!best || price > best.price) best = { id, status: "ok", price, code };
+      if (excluded.has(publisher)) {
+        alreadySeen = true;
+        continue;
+      }
+      if (!best || price > best.price) best = { id, status: "ok", uid: publisher, price, code };
     }
-    return best || { id, status: "empty" };
+    return best || { id, status: alreadySeen ? "exhausted" : "empty" };
   }
 
-  async function getOffers(language, itemIds, ownUid) {
+  async function getOffers(language, itemIds, ownUid, excludedByCrop) {
     if (!Array.isArray(itemIds) || !itemIds.length || itemIds.length > 20) return { status: "error" };
     const ids = [...new Set(itemIds.map(positiveId))];
     if (ids.includes(null)) return { status: "error" };
@@ -144,9 +149,14 @@
       }
     }
 
-    const items = await Promise.all(ids.map((id) => bestOffer(language, id, playerUid, ownPosts)));
-    if (items.every((item) => ["error", "login", "role"].includes(item.status))) {
-      const status = items.every((item) => item.status === items[0].status) ? items[0].status : "error";
+    const items = await Promise.all(ids.map((id) => {
+      const previous = excludedByCrop?.[id];
+      const excluded = new Set(Array.isArray(previous) ? previous.map(positiveId) : []);
+      return bestOffer(language, id, playerUid, ownPosts, excluded);
+    }));
+    // Preserve per-crop failures so a sign-in prompt is not lost to a network error.
+    const status = items[0].status;
+    if (["error", "login", "role"].includes(status) && items.every((item) => item.status === status)) {
       return { status };
     }
     return { status: "ok", items };

@@ -1,6 +1,6 @@
 "use strict";
 
-importScripts("i18n.js", "market.js");
+importScripts("i18n.js", "market.js", "release.js");
 const { getLanguage, t, stateMessage } = PlanetI18n;
 const ACT_ID = "e202611201450041";
 const API = "https://sg-act-public-api.hoyolab.com/event/luna/hyg/os/";
@@ -14,6 +14,7 @@ const DAY = 24 * 60 * MINUTE;
 const EVENT_OFFSET = 8 * 60 * MINUTE;
 let inFlight;
 let displayQueue = Promise.resolve();
+let scheduleQueue = Promise.resolve();
 
 // The event day changes at midnight UTC+8. Allow a minute for the server rollover.
 function eventDay(time) {
@@ -22,6 +23,14 @@ function eventDay(time) {
 
 function nextDailyCheck(time) {
   return (Math.floor((time + EVENT_OFFSET - MINUTE) / DAY) + 1) * DAY - EVENT_OFFSET + MINUTE;
+}
+
+function statusForPopup(state, nextCheckAt) {
+  const dayEndsAt = (eventDay(state.checkedAt) + 1) * DAY - EVENT_OFFSET;
+  if (dayEndsAt <= Date.now()) {
+    return { status: "idle", messageKey: "newDay", checkedAt: state.checkedAt, nextCheckAt };
+  }
+  return { ...state, nextCheckAt, dayEndsAt };
 }
 
 class CheckIssue extends Error {
@@ -78,11 +87,12 @@ async function isCheckedIn(language) {
   return data.is_sign;
 }
 
-async function checkAttendance(hold, startedAt, manual, language) {
+async function checkAttendance(hold, startedAt, attempt, language) {
   if (await isCheckedIn(language)) {
     return { status: "success", messageKey: "alreadyDone" };
   }
-  if (!manual && hold?.day === eventDay(startedAt)) {
+  if (!attempt.manual && hold?.day === eventDay(startedAt)) {
+    attempt.held = true;
     throw new CheckIssue("action", "verify", { pauseSubmissions: true });
   }
   await request("sign", language);
@@ -114,9 +124,34 @@ function schedule(when) {
 }
 
 async function restoreAlarm() {
-  if (await chrome.alarms.get(ALARM)) return;
-  const { nextCheckAt } = await chrome.storage.local.get("nextCheckAt");
-  await schedule(nextCheckAt || Date.now() + MINUTE);
+  const [alarm, { nextCheckAt }] = await Promise.all([
+    chrome.alarms.get(ALARM), chrome.storage.local.get("nextCheckAt"),
+  ]);
+  if (!Number.isFinite(nextCheckAt)) {
+    if (!alarm) await schedule(Date.now() + MINUTE);
+    return;
+  }
+  if (alarm?.scheduledTime === nextCheckAt) return;
+  if (nextCheckAt <= Date.now() && alarm?.scheduledTime <= Date.now() + 1000) return;
+  await schedule(nextCheckAt);
+}
+
+// Opening the login page can advance a retry while an automatic check finishes.
+// Keep the stored time and the Chrome alarm in the same order.
+function updateSchedule(task) {
+  const pending = scheduleQueue.then(task);
+  scheduleQueue = pending.catch(() => {});
+  return pending;
+}
+
+async function saveSchedule(values) {
+  await chrome.storage.local.set(values);
+  try {
+    await schedule(values.nextCheckAt);
+  } catch {
+    // A scheduling error must not discard a confirmed check-in.
+    await restoreAlarm().catch(() => {});
+  }
 }
 
 async function showStatus(previousStatus, languageOnly) {
@@ -127,6 +162,7 @@ async function showStatus(previousStatus, languageOnly) {
   if (!state) return;
   const description = stateMessage(language, state);
   const badges = {
+    idle: ["", "#585575"],
     success: ["✓", "#32735D"], login: ["IN", "#905215"],
     action: ["!", "#905215"], error: ["?", "#A23D3D"],
   };
@@ -148,7 +184,8 @@ async function showStatus(previousStatus, languageOnly) {
   }
   const day = eventDay(state.checkedAt);
   if (notifiedDays[state.status] === day) {
-    if (previousStatus !== state.status) await chrome.notifications.clear(NOTICE);
+    if (previousStatus === state.status) await chrome.notifications.update(NOTICE, { title, message });
+    else await chrome.notifications.clear(NOTICE);
     return;
   }
   await chrome.notifications.create(NOTICE, {
@@ -165,8 +202,7 @@ function refreshDisplay(previousStatus, languageOnly = false) {
   return displayQueue;
 }
 
-async function performCheck(manual) {
-  await alarmReady;
+async function performCheck(attempt) {
   const [{ hold, state: previous }, language] = await Promise.all([
     chrome.storage.local.get(["hold", "state"]), getLanguage(),
   ]);
@@ -174,48 +210,65 @@ async function performCheck(manual) {
   let result;
   let nextHold = null;
   try {
-    result = await checkAttendance(hold, startedAt, manual, language);
+    result = await checkAttendance(hold, startedAt, attempt, language);
   } catch (error) {
     result = error instanceof CheckIssue
       ? error.state
       : { status: "error", messageKey: "networkError" };
     if (error instanceof CheckIssue && error.pauseSubmissions) {
       nextHold = { day: eventDay(startedAt) };
-    } else if (result.status === "error") {
-      nextHold = hold || null;
+    } else if (result.status !== "login" && hold?.day === eventDay(startedAt)) {
+      nextHold = hold;
     }
   }
-  const state = { ...result, checkedAt: Date.now() };
+  const checkedAt = Date.now();
+  // A reply crossing the daily reset may describe the previous day.
+  const state = eventDay(startedAt) === eventDay(checkedAt)
+    ? { ...result, checkedAt }
+    : { status: "idle", messageKey: "newDay", checkedAt };
   const retryMinutes = { login: 5, error: 15, action: 30 };
   let nextCheckAt = nextDailyCheck(startedAt);
-  if (state.status !== "success") {
+  if (state.status in retryMinutes) {
     nextCheckAt = Math.min(nextCheckAt, state.checkedAt + retryMinutes[state.status] * MINUTE);
   }
-  await chrome.storage.local.set({ state, nextCheckAt, hold: nextHold });
-  await schedule(nextCheckAt);
+  await updateSchedule(() => saveSchedule({ state, nextCheckAt, hold: nextHold }));
   // Chrome or the OS can disable notifications independently of check-in.
   await refreshDisplay(previous?.status);
-  return state;
+  return statusForPopup(state, nextCheckAt);
 }
 
 function check(manual = false) {
-  if (!inFlight) inFlight = performCheck(manual).finally(() => { inFlight = undefined; });
-  return inFlight;
+  if (!inFlight) {
+    const attempt = { manual, held: false };
+    attempt.promise = performCheck(attempt).finally(() => { inFlight = undefined; });
+    inFlight = attempt;
+  } else if (manual) {
+    if (inFlight.held) return inFlight.promise.then(() => check(true));
+    inFlight.manual = true;
+  }
+  return inFlight.promise;
 }
 
 async function getStatus() {
   const { state, nextCheckAt } = await chrome.storage.local.get(["state", "nextCheckAt"]);
-  if (inFlight) return inFlight;
-  if (!state || !nextCheckAt || Date.now() >= nextCheckAt) return check();
-  return readStoredState(state);
+  if (inFlight) return inFlight.promise;
+  if (!state || !Number.isFinite(state.checkedAt) || !Number.isFinite(nextCheckAt) ||
+      Date.now() >= nextCheckAt || nextCheckAt > nextDailyCheck(Date.now())) return check();
+  return statusForPopup(readStoredState(state), nextCheckAt);
 }
 
 async function openPage() {
   const url = new URL(PAGE);
   url.searchParams.set("lang", await getLanguage());
   await chrome.tabs.create({ url: url.href });
-  const { state } = await chrome.storage.local.get("state");
-  if (state?.status === "login" || state?.status === "action") await schedule(Date.now() + MINUTE);
+  await updateSchedule(async () => {
+    const { state, nextCheckAt } = await chrome.storage.local.get(["state", "nextCheckAt"]);
+    if (state?.status !== "login" && state?.status !== "action") return;
+    const retryAt = Date.now() + MINUTE;
+    if (!Number.isFinite(nextCheckAt) || retryAt < nextCheckAt) {
+      await saveSchedule({ nextCheckAt: retryAt });
+    }
+  });
   return { ok: true };
 }
 
@@ -230,11 +283,15 @@ chrome.notifications.onClicked.addListener(id => {
 });
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id) return;
+  if (message?.type === "getRelease") {
+    PlanetRelease.get().then(respond, () => respond(null));
+    return true;
+  }
   if (message?.type === "getMarket" || message?.type === "getMarketOffers") {
     const language = PlanetI18n.resolveLanguage(message.language);
     const request = message.type === "getMarket"
       ? PlanetMarket.get(language)
-      : PlanetMarket.getOffers(language, message.itemIds, message.ownUid);
+      : PlanetMarket.getOffers(language, message.itemIds, message.ownUid, message.excludedByCrop);
     request.then(respond, () => respond({ status: "error" }));
     return true;
   }
@@ -253,4 +310,5 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     { status: "error", messageKey: "unavailableMessage", checkedAt: Date.now() }));
   return true;
 });
-const alarmReady = restoreAlarm();
+// A transient failure while resuming the worker must not block future checks.
+void updateSchedule(restoreAlarm).catch(() => {});

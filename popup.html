@@ -24,6 +24,8 @@
       <dl>
         <dt id="last-checked">마지막 확인</dt>
         <dd><time id="checked-at">—</time></dd>
+        <dt id="next-check" hidden>다음 확인</dt>
+        <dd hidden><time id="next-check-at"></time></dd>
       </dl>
     </section>
     <div class="actions">
@@ -39,13 +41,25 @@
       </div>
       <p id="market-status" role="status">오늘의 시세를 불러오는 중입니다.</p>
       <ul id="market-items" hidden></ul>
-      <p id="market-offer-status" role="status" aria-atomic="true"></p>
+      <div class="offer-feedback">
+        <p id="market-offer-status" role="status" aria-atomic="true"></p>
+        <input id="market-offer-code" type="text" dir="ltr" readonly hidden aria-describedby="market-offer-status">
+      </div>
       <div class="market-footer">
         <span id="market-reset" role="timer" aria-live="off" hidden></span>
         <a id="market-link" href="https://act.hoyoverse.com/planet/event/e20261204market-r3pqf8/?lang=ko-kr" target="_blank" rel="noopener noreferrer"><span id="market-link-label">공식 채소 시장 열기</span> <span aria-hidden="true">↗</span></a>
         <button id="market-retry" type="button" hidden>다시 시도</button>
       </div>
     </section>
+    <footer>
+      <div class="project">
+        <a id="github-link" href="https://github.com/hi1049/petit-planet-checkin" target="_blank" rel="noopener noreferrer">GitHub · petit-planet-checkin <span aria-hidden="true">↗</span></a>
+        <span id="installed-version"></span>
+      </div>
+      <div role="status">
+        <a id="update-link" target="_blank" rel="noopener noreferrer" hidden><span id="update-label"></span> <span aria-hidden="true">↗</span></a>
+      </div>
+    </footer>
   </main>
 </body>
 </html>
