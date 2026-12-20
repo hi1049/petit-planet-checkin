@@ -120,8 +120,11 @@ test("changing languages translates the current offer without new requests or ti
   assert.equal(codes.at(-1), "0006");
 });
 
-test("tomato and carrot translate from every market language without replacing the offer", async () => {
+test("crop names translate from every market language without replacing the offer", async () => {
   const crops = [
+    { "ko-kr": "감자", "en-us": "Potato", "ja-jp": "ジャガイモ", "zh-cn": "土豆", "zh-tw": "馬鈴薯" },
+    { "ko-kr": "딸기", "en-us": "Strawberry", "ja-jp": "イチゴ", "zh-cn": "草莓", "zh-tw": "草莓" },
+    { "ko-kr": "풍성한 딸기", "en-us": "Plump Strawberry", "ja-jp": "大きなイチゴ", "zh-cn": "丰硕草莓", "zh-tw": "豐碩草莓" },
     { "ko-kr": "토마토", "en-us": "Tomato", "ja-jp": "トマト", "zh-cn": "番茄", "zh-tw": "番茄" },
     { "ko-kr": "당근", "en-us": "Carrot", "ja-jp": "ニンジン", "zh-cn": "胡萝卜", "zh-tw": "胡蘿蔔" },
   ];
@@ -132,6 +135,8 @@ test("tomato and carrot translate from every market language without replacing t
       for (const [language, name] of Object.entries(names)) {
         await select(language);
         assert.equal(find("crop-name").textContent, name);
+        assert.match(find("crop-quote").find("crop-price").textContent, /^15/);
+        assert.match(find("offer-button").find("crop-price").textContent, /^24/);
         assert.ok(find("offer-label").textContent.startsWith(name));
         assert.ok(find("offer-button")["aria-label"].includes(name));
         assert.equal(find("offer-uid").textContent, "UID 111");

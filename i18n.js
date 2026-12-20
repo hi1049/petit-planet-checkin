@@ -9,19 +9,62 @@
     "zh-tw": "繁體中文",
   });
 
-  // The market returns a localized name. Use it in either direction without
-  // requesting another set of listings or guessing the names of new crops.
+  // The market can return any of these localized names, regardless of the
+  // language selected later in the popup.
   const crops = [
     { "ko-kr": "밀", "en-us": "Wheat", "ja-jp": "小麦", "zh-cn": "小麦", "zh-tw": "小麥" },
     { "ko-kr": "벼", "en-us": "Rice", "ja-jp": "イネ", "zh-cn": "水稻", "zh-tw": "水稻" },
     { "ko-kr": "고추", "en-us": "Pepper", "ja-jp": "トウガラシ", "zh-cn": "辣椒", "zh-tw": "辣椒" },
     { "ko-kr": "토마토", "en-us": "Tomato", "ja-jp": "トマト", "zh-cn": "番茄", "zh-tw": "番茄" },
     { "ko-kr": "당근", "en-us": "Carrot", "ja-jp": "ニンジン", "zh-cn": "胡萝卜", "zh-tw": "胡蘿蔔" },
+    { "ko-kr": "감자", "en-us": "Potato", "ja-jp": "ジャガイモ", "zh-cn": "土豆", "zh-tw": "馬鈴薯" },
+    { "ko-kr": "딸기", "en-us": "Strawberry", "ja-jp": "イチゴ", "zh-cn": "草莓", "zh-tw": "草莓" },
+    { "ko-kr": "멜론", "en-us": "Melon", "ja-jp": "メロン", "zh-cn": "甜瓜", "zh-tw": "甜瓜" },
+    { "ko-kr": "패션프루트", "en-us": "Passion Fruit", "ja-jp": "パッションフルーツ", "zh-cn": "百香果", "zh-tw": "百香果" },
+    { "ko-kr": "파인애플", "en-us": "Pineapple", "ja-jp": "パイナップル", "zh-cn": "菠萝", "zh-tw": "鳳梨" },
+    { "ko-kr": "양배추", "en-us": "Cabbage", "ja-jp": "キャベツ", "zh-cn": "卷心菜", "zh-tw": "高麗菜" },
+    { "ko-kr": "옥수수", "en-us": "Corn", "ja-jp": "トウモロコシ", "zh-cn": "玉米", "zh-tw": "玉米" },
+    { "ko-kr": "오이", "en-us": "Cucumber", "ja-jp": "キュウリ", "zh-cn": "黄瓜", "zh-tw": "小黃瓜" },
+    { "ko-kr": "가지", "en-us": "Eggplant", "ja-jp": "ナス", "zh-cn": "茄子", "zh-tw": "茄子" },
+    { "ko-kr": "마늘", "en-us": "Garlic", "ja-jp": "ニンニク", "zh-cn": "大蒜", "zh-tw": "大蒜" },
+    { "ko-kr": "용과", "en-us": "Dragon Fruit", "ja-jp": "ドラゴンフルーツ", "zh-cn": "火龙果", "zh-tw": "火龍果" },
+    { "ko-kr": "블루베리", "en-us": "Blueberry", "ja-jp": "ブルーベリー", "zh-cn": "蓝莓", "zh-tw": "藍莓" },
   ];
 
+  const gradePrefixes = [
+    { "ko-kr": "비실한 ", "en-us": "Stunted ", "ja-jp": "小さな", "zh-cn": "瘦小", "zh-tw": "瘦小" },
+    { "ko-kr": "특이한 ", "en-us": "Strange ", "ja-jp": "変わった", "zh-cn": "奇异", "zh-tw": "奇異" },
+    { "ko-kr": "풍성한 ", "en-us": "Plump ", "ja-jp": "大きな", "zh-cn": "丰硕", "zh-tw": "豐碩" },
+    { "ko-kr": "환상의 ", "en-us": "Dreamcrown ", "ja-jp": "夢幻の王様", "zh-cn": "梦幻果王", "zh-tw": "夢幻果王" },
+  ];
+
+  // Index complete names, so a crop name inside an unrelated item is never replaced.
+  const cropsByName = new Map();
+  function indexCrop(names) {
+    for (const name of Object.values(names)) cropsByName.set(name.toLowerCase(), names);
+  }
+
+  for (const crop of crops) {
+    indexCrop(crop);
+    for (const prefix of gradePrefixes) {
+      const names = {};
+      for (const locale of Object.keys(languages)) names[locale] = prefix[locale] + crop[locale];
+      // The Korean collection uses a shorter prefix for this one crop.
+      if (names["ko-kr"] === "환상의 멜론") {
+        cropsByName.set("환상의 멜론", names);
+        names["ko-kr"] = "환상 멜론";
+      }
+      indexCrop(names);
+    }
+  }
+
+  // The harvested item and the market crop have different labels for rice.
+  for (const alias of ["쌀", "米", "稻米"]) cropsByName.set(alias, cropsByName.get("벼"));
+
   function cropName(language, name) {
-    const crop = crops.find(names => Object.values(names).includes(name));
-    return crop?.[language] ?? name;
+    if (typeof name !== "string") return name;
+    const key = name.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+    return cropsByName.get(key)?.[resolveLanguage(language)] ?? name;
   }
 
   const messages = {
